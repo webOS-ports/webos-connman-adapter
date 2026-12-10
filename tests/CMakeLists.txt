@@ -30,3 +30,8 @@ add_executable(test-wifi-secret test-wifi-secret.c
             ${CMAKE_SOURCE_DIR}/src/wifi_secret.c)
 target_link_libraries(test-wifi-secret ${GLIB2_LDFLAGS})
 add_test(NAME wifi-secret COMMAND test-wifi-secret)
+
+add_executable(test-wifi-enterprise test-wifi-enterprise.c
+            ${CMAKE_SOURCE_DIR}/src/wifi_enterprise.c)
+target_link_libraries(test-wifi-enterprise ${GLIB2_LDFLAGS} ${PBNJSON_C_LDFLAGS})
+add_test(NAME wifi-enterprise COMMAND test-wifi-enterprise)

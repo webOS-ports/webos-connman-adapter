@@ -7,7 +7,7 @@ Three layers, smallest first.
 Built with the adapter (`enable_testing()`, registered with CTest in
 `tests/CMakeLists.txt`) and runnable on the target. They cover the helpers
 that need no bus, such as SSID conversion, BSS info, `utils`,
-`json_utils` and `wifi_hwaddr`.
+`json_utils`, `wifi_hwaddr` and the 802.1X settings (`wifi_enterprise`).
 
 ## Hardening (`tests/hardening/`)
 

@@ -184,6 +184,7 @@ set(SOURCE_FILES
     src/wifi_setting.c
     src/wifi_scan.c
     src/wifi_secret.c
+    src/wifi_enterprise.c
     ${GDBUS_IF_DIR}/connman-interface.c
     ${GDBUS_IF_DIR}/pacrunner-interface.c)
 

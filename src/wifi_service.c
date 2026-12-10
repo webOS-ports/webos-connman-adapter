@@ -46,6 +46,7 @@ errorText | Yes | String | Error description
 #include <wca-support.h>
 
 #include "wifi_service.h"
+#include "wifi_enterprise.h"
 #include "wifi_profile.h"
 #include "wifi_setting.h"
 #include "wifi_scan.h"
@@ -118,8 +119,11 @@ void connection_settings_free(connection_settings_t *settings)
 	g_free(settings->ssid);
 	g_free(settings->wpspin);
 	g_free(settings->identity);
+	g_free(settings->anonymous_identity);
 	g_free(settings->eap_type);
 	g_free(settings->ca_cert_file);
+	g_free(settings->domain_suffix_match);
+	g_free(settings->ocsp);
 	g_free(settings->client_cert_file);
 	g_free(settings->private_key_file);
 	g_free(settings->private_key_passphrase);
@@ -1442,16 +1446,6 @@ static void connect_wifi_with_ssid(const char *ssid, wifi_profile_t *profile,
 	jvalue_ref wpspin_obj = NULL;
 	jvalue_ref type_obj = NULL;
 	jvalue_ref store_profile_obj = NULL;
-	jvalue_ref identity_obj = NULL;
-	jvalue_ref eap_type_obj = NULL;
-	jvalue_ref ca_cert_file_obj = NULL;
-	jvalue_ref client_cert_file_obj = NULL;
-	jvalue_ref private_key_file_obj = NULL;
-	jvalue_ref private_key_passphrase_obj = NULL;
-	jvalue_ref phase2_obj = NULL;
-	jvalue_ref passphrase_obj = NULL;
-	jvalue_ref fast_provisioning_obj = NULL;
-	jvalue_ref pac_file_obj = NULL;
 
 
 	raw_buffer passkey_buf, wpspin_buf;
@@ -1605,6 +1599,9 @@ static void connect_wifi_with_ssid(const char *ssid, wifi_profile_t *profile,
 			goto cleanup;
 
 		settings->ssid = strdup(ssid);
+		/* Before the enterprise case below writes the provisioning file,
+		 * which has to say Hidden for connman to look for the network. */
+		settings->hidden = hidden;
 
 		/* parse security parameters and set connection settings accordingly */
 		if (jobject_get_exists(security_obj, J_CSTR_TO_BUF("simpleSecurity"),
@@ -1626,96 +1623,19 @@ static void connect_wifi_with_ssid(const char *ssid, wifi_profile_t *profile,
 		else if (jobject_get_exists(security_obj, J_CSTR_TO_BUF("enterpriseSecurity"),
 		                            &enterprise_security_obj))
 		{
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("eapType"),
-			                       &eap_type_obj))
-			{
-				raw_buffer eap_type_buf = jstring_get(eap_type_obj);
-				settings->eap_type = g_strdup(eap_type_buf.m_str);
-				jstring_free_buffer(eap_type_buf);
+			const char *error = NULL;
 
-				if (g_strcmp0(settings->eap_type, "peap") &&
-				        g_strcmp0(settings->eap_type, "ttls") && g_strcmp0(settings->eap_type, "tls"))
-				{
-					LSMessageReplyCustomError(service_req->handle, service_req->message,
-					                          "Invalid eapType", WCA_API_ERROR_INVALID_PARAMETERS);
-					goto cleanup;
-				}
-			}
-			else
+			switch (wifi_enterprise_parse(enterprise_security_obj, settings, &error))
 			{
-				LSMessageReplyErrorInvalidParams(service_req->handle, service_req->message);
-				goto cleanup;
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("identity"),
-			                       &identity_obj))
-			{
-				raw_buffer identity_buf = jstring_get(identity_obj);
-				settings->identity = g_strdup(identity_buf.m_str);
-				jstring_free_buffer(identity_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("caCertFile"),
-			                       &ca_cert_file_obj))
-			{
-				raw_buffer ca_cert_file_buf = jstring_get(ca_cert_file_obj);
-				settings->ca_cert_file = g_strdup(ca_cert_file_buf.m_str);
-				jstring_free_buffer(ca_cert_file_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("clientCertFile"),
-			                       &client_cert_file_obj))
-			{
-				raw_buffer client_cert_file_buf = jstring_get(client_cert_file_obj);
-				settings->client_cert_file = g_strdup(client_cert_file_buf.m_str);
-				jstring_free_buffer(client_cert_file_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("privateKeyFile"),
-			                       &private_key_file_obj))
-			{
-				raw_buffer private_key_file_buf = jstring_get(private_key_file_obj);
-				settings->private_key_file = g_strdup(private_key_file_buf.m_str);
-				jstring_free_buffer(private_key_file_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj,
-			                       J_CSTR_TO_BUF("privateKeyPassphrase"), &private_key_passphrase_obj))
-			{
-				raw_buffer private_key_passphrase_buf = jstring_get(private_key_passphrase_obj);
-				settings->private_key_passphrase = g_strdup(private_key_passphrase_buf.m_str);
-				jstring_free_buffer(private_key_passphrase_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("phase2"),
-			                       &phase2_obj))
-			{
-				raw_buffer phase2_buf = jstring_get(phase2_obj);
-				settings->phase2 = g_strdup(phase2_buf.m_str);
-				jstring_free_buffer(phase2_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("passphrase"),
-			                       &passphrase_obj))
-			{
-				raw_buffer passphrase_buf = jstring_get(passphrase_obj);
-				settings->passphrase = g_strdup(passphrase_buf.m_str);
-				jstring_free_buffer(passphrase_buf);
-			}
-
-			if (jobject_get_exists(enterprise_security_obj,
-			                       J_CSTR_TO_BUF("fastProvisioning"), &fast_provisioning_obj))
-			{
+			case WIFI_ENTERPRISE_OK:
+				break;
+			case WIFI_ENTERPRISE_NOT_IMPLEMENTED:
 				LSMessageReplyCustomError(service_req->handle, service_req->message,
-				                          "This option is not implemented", WCA_API_ERROR_NOT_IMPLEMENTED);
+				                          error, WCA_API_ERROR_NOT_IMPLEMENTED);
 				goto cleanup;
-			}
-
-			if (jobject_get_exists(enterprise_security_obj, J_CSTR_TO_BUF("pacFile"),
-			                       &pac_file_obj))
-			{
+			default:
 				LSMessageReplyCustomError(service_req->handle, service_req->message,
-				                          "This option is not implemented", WCA_API_ERROR_NOT_IMPLEMENTED);
+				                          error, WCA_API_ERROR_INVALID_PARAMETERS);
 				goto cleanup;
 			}
 		}
@@ -2349,8 +2269,9 @@ no passphrase i.e no 'security' field in its argument), hidden
 (requiring 'wasCreatedWithJoinOther' field set to true in its argument),
 or secure networks (authenticating with provided passphrase).
 
-Note: webos-connman-adapter only supports simple security using psk,
-it doesn't support "enterprise" security.
+802.1X (WPA2/WPA3-Enterprise) networks take an "enterpriseSecurity" object
+instead of "simpleSecurity", with "securityType" "ieee8021x". The adapter
+writes it out as a connman provisioning file, which connman then joins.
 
 @par Parameters
 
@@ -2364,14 +2285,32 @@ security | Only for secure networks | Object | Security information for establis
 
 Name | Required | Type | Description
 -----|--------|------|----------
-securityType | Yes | String | Connection type, e.g. wpa-personal, wep, or psk
-simpleSecurity | Yes | Object | Connection information for a simple connection
+securityType | Yes | String | "none", "wep", "psk" (WPA2 and WPA3-Personal) or "ieee8021x"
+simpleSecurity | For wep and psk | Object | Connection information for a simple connection
+enterpriseSecurity | For ieee8021x | Object | Connection information for an 802.1X network
 
 @par "simpleSecurity" Object
 
 Name | Required | Type | Description
 -----|--------|------|----------
 passKey | Yes | String | Passkey for connection to network
+
+@par "enterpriseSecurity" Object
+
+Name | Required | Type | Description
+-----|--------|------|----------
+eapType | Yes | String | "peap", "ttls", "tls" or "pwd"
+identity | No | String | User name
+anonymousIdentity | No | String | Outer identity for peap and ttls
+passphrase | No | String | Password, for peap, ttls and pwd
+phase2 | No | String | Inner method for peap and ttls, e.g. "MSCHAPV2", "GTC", "PAP"; any when left out
+useSystemCertificates | No | Boolean | Check the server against the system CA certificates
+caCertFile | No | String | Or against this CA certificate file
+domainSuffixMatch | No | String | Domain the server certificate must be for
+ocsp | No | String | "none", "request", "require" or "require-all"
+clientCertFile | For tls | String | User certificate (PEM or PKCS#12)
+privateKeyFile | No | String | Its private key, if not in clientCertFile
+privateKeyPassphrase | No | String | Passphrase of the key or the PKCS#12 bundle
 
 @par To connect to wps enabled networks:
 
