@@ -40,3 +40,8 @@ add_executable(test-wifi-connect-error test-wifi-connect-error.c
             ${CMAKE_SOURCE_DIR}/src/wifi_connect_error.c)
 target_link_libraries(test-wifi-connect-error ${GLIB2_LDFLAGS})
 add_test(NAME wifi-connect-error COMMAND test-wifi-connect-error)
+
+add_executable(test-wifi-config-file test-wifi-config-file.c
+            ${CMAKE_SOURCE_DIR}/src/wifi_config_file.c)
+target_link_libraries(test-wifi-config-file ${GLIB2_LDFLAGS})
+add_test(NAME wifi-config-file COMMAND test-wifi-config-file)

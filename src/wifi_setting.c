@@ -41,6 +41,7 @@
 #include "wifi_setting.h"
 #include "wifi_enterprise.h"
 #include "wifi_profile.h"
+#include "wifi_config_file.h"
 #include "connman_common.h"
 #include "logging.h"
 
@@ -646,17 +647,32 @@ gboolean store_network_config(connection_settings_t *settings,
 		}
 	}
 
-	security_type = g_new0(gchar *, 2);
-	security_type[0] = g_strdup(security);
-	security_type[1] = NULL;
-
 	profile = get_profile_by_ssid_security(settings->ssid,
 	                          security);
 
+	/* A failed connect stores the settings it was given again. If they are
+	 * what is already saved, rewriting them would make connman forget the
+	 * network, and with it why the connect failed. */
 	if (NULL != profile)
 	{
+		gsize length = 0;
+		gchar *data = g_key_file_to_data(keyfile, &length, NULL);
+		gboolean same = wifi_config_file_matches(pathname, data, length);
+
+		g_free(data);
+
+		if (same)
+		{
+			ret = TRUE;
+			goto cleanup;
+		}
+
 		delete_profile(profile);
 	}
+
+	security_type = g_new0(gchar *, 2);
+	security_type[0] = g_strdup(security);
+	security_type[1] = NULL;
 
 	create_new_profile(settings->ssid, security_type, settings->hidden, TRUE);
 
