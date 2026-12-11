@@ -47,6 +47,7 @@ errorText | Yes | String | Error description
 
 #include "wifi_service.h"
 #include "wifi_enterprise.h"
+#include "wifi_connect_error.h"
 #include "wifi_profile.h"
 #include "wifi_setting.h"
 #include "wifi_scan.h"
@@ -673,51 +674,7 @@ static gboolean handle_failed_connection_request(gpointer user_data)
 	connman_service_update_properties(service, properties);
 	g_variant_unref(properties);
 
-	if (g_strcmp0(service->error, "invalid-key") == 0)
-	{
-		error_message = "The supplied password is incorrect";
-		error_code = WCA_API_ERROR_INVALID_KEY;
-	}
-	else if (g_strcmp0(service->error, "auth-failed") == 0)
-	{
-		error_message = "Authentication with access point failed";
-		error_code = WCA_API_ERROR_AUTH_FAILED;
-	}
-	else if (g_strcmp0(service->error, "login-failed") == 0)
-	{
-		error_message = "Login failed";
-		error_code = WCA_API_ERROR_LOGIN_FAILED;
-	}
-	else if (g_strcmp0(service->error, "connect-failed") == 0)
-	{
-		error_message = "Could not establish a connection to access point";
-		error_code = WCA_API_ERROR_CONNECT_FAILED;
-	}
-	else if (g_strcmp0(service->error, "dhcp-failed") == 0)
-	{
-		error_message = "Could not retrieve a valid IP address by using DHCP";
-		error_code = WCA_API_ERROR_DHCP_FAILED;
-	}
-	else if (g_strcmp0(service->error, "pin-missing") == 0)
-	{
-		error_message = "PIN is missing";
-		error_code = WCA_API_ERROR_PIN_MISSING;
-	}
-	else if (g_strcmp0(service->error, "out-of-range") == 0)
-	{
-		error_message = "Out of range";
-		error_code = WCA_API_ERROR_OUT_OF_RANGE;
-	}
-	else if (g_strcmp0(service->error, "blocked") == 0)
-	{
-		error_message = "Access point refused the connection";
-		error_code = WCA_API_ERROR_BLOCKED;
-	}
-	else if (g_strcmp0(service->error, "online-check-failed") == 0)
-	{
-		error_message = "Connected but the network has no internet access";
-		error_code = WCA_API_ERROR_ONLINE_CHECK_FAILED;
-	}
+	wifi_connect_error(service->error, &error_message, &error_code);
 
 	LSMessageReplyCustomError(current_connect_req->handle,
 	                          current_connect_req->message,
