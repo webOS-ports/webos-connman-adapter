@@ -39,7 +39,9 @@
 #include <limits.h>
 
 #include "wifi_setting.h"
+#include "wifi_enterprise.h"
 #include "wifi_profile.h"
+#include "wifi_config_file.h"
 #include "connman_common.h"
 #include "logging.h"
 
@@ -595,96 +597,6 @@ static gchar *build_config_path(const char *ssid, const char *security)
 }
 
 
-gboolean store_enterprise_network_config_entries(GKeyFile *keyfile,
-        const gchar *config_group, connection_settings_t *settings)
-{
-	if (settings->eap_type != NULL)
-	{
-		g_key_file_set_string(keyfile, config_group, "Type", "wifi");
-		g_key_file_set_string(keyfile, config_group, "Name", settings->ssid);
-		g_key_file_set_string(keyfile, config_group, "Security", "ieee8021x");
-		g_key_file_set_string(keyfile, config_group, "EAP", settings->eap_type);
-	}
-	else
-	{
-		return FALSE;
-	}
-
-	if (settings->identity != NULL && strlen(settings->identity) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "Identity", settings->identity);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "Identity", NULL);
-	}
-
-	if (settings->ca_cert_file != NULL && strlen(settings->ca_cert_file) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "CACertFile",
-		                      settings->ca_cert_file);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "CACertFile", NULL);
-	}
-
-	if (settings->client_cert_file != NULL &&
-	        strlen(settings->client_cert_file) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "ClientCertFile",
-		                      settings->client_cert_file);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "ClientCertFile", NULL);
-	}
-
-	if (settings->private_key_file != NULL &&
-	        strlen(settings->private_key_file) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "PrivateKeyFile",
-		                      settings->private_key_file);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "PrivateKeyFile", NULL);
-	}
-
-	if (settings->private_key_passphrase != NULL &&
-	        strlen(settings->private_key_passphrase) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "PrivateKeyPassphrase",
-		                      settings->private_key_passphrase);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "PrivateKeyPassphrase", NULL);
-	}
-
-	if (settings->phase2 != NULL && strlen(settings->phase2) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "Phase2", settings->phase2);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "Phase2", NULL);
-	}
-
-	if (settings->passphrase != NULL && strlen(settings->passphrase) > 0)
-	{
-		g_key_file_set_string(keyfile, config_group, "Passphrase",
-		                      settings->passphrase);
-	}
-	else
-	{
-		g_key_file_remove_key(keyfile, config_group, "Passphrase", NULL);
-	}
-
-	return TRUE;
-}
-
-
 gboolean store_network_config(connection_settings_t *settings,
                               const char *security)
 {
@@ -729,24 +641,38 @@ gboolean store_network_config(connection_settings_t *settings,
 
 	if (!g_strcmp0(security, WIFI_ENTERPRISE_SECURITY_TYPE))
 	{
-		if (store_enterprise_network_config_entries(keyfile, config_group,
-		        settings) == FALSE)
+		if (wifi_enterprise_store(keyfile, config_group, settings) == FALSE)
 		{
 			goto cleanup;
 		}
 	}
 
-	security_type = g_new0(gchar *, 2);
-	security_type[0] = g_strdup(security);
-	security_type[1] = NULL;
-
 	profile = get_profile_by_ssid_security(settings->ssid,
 	                          security);
 
+	/* A failed connect stores the settings it was given again. If they are
+	 * what is already saved, rewriting them would make connman forget the
+	 * network, and with it why the connect failed. */
 	if (NULL != profile)
 	{
+		gsize length = 0;
+		gchar *data = g_key_file_to_data(keyfile, &length, NULL);
+		gboolean same = wifi_config_file_matches(pathname, data, length);
+
+		g_free(data);
+
+		if (same)
+		{
+			ret = TRUE;
+			goto cleanup;
+		}
+
 		delete_profile(profile);
 	}
+
+	security_type = g_new0(gchar *, 2);
+	security_type[0] = g_strdup(security);
+	security_type[1] = NULL;
 
 	create_new_profile(settings->ssid, security_type, settings->hidden, TRUE);
 

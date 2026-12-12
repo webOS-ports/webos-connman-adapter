@@ -54,23 +54,7 @@
 
 #define WIFI_ENTERPRISE_SECURITY_TYPE       "ieee8021x"
 
-typedef struct connection_settings
-{
-	char *passkey;
-	char *ssid;
-	bool wpsmode;
-	char *wpspin;
-	bool hidden;
-	bool store;
-	char *identity;
-	char *eap_type;
-	char *ca_cert_file;
-	char *client_cert_file;
-	char *private_key_file;
-	char *private_key_passphrase;
-	char *phase2;
-	char *passphrase;
-} connection_settings_t;
+#include "connection_settings.h"
 
 extern int initialize_wifi_ls2_calls(GMainLoop *mainloop,
                                      LSHandle **wifi_handle);
